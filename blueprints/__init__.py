@@ -20,6 +20,7 @@ from . import users_admin
 from . import companies  
 from . import video            # ← НОВОЕ
 from . import video_ws          # ← Сигнальный сервер
+from . import notes             # ← НОВОЕ
 
 
 ALL_BLUEPRINTS = [
@@ -44,6 +45,7 @@ ALL_BLUEPRINTS = [
     admin_logs.bp,
     video.bp,                    # ← НОВОЕ
     video_ws.bp,                 # ← Сигнальный сервер
+    notes.bp,                    # ← НОВОЕ
 ]
 
 

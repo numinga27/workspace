@@ -115,6 +115,11 @@ def create_app(config_class=Config):
         return {'unread_counts': {}}
 
     @app.context_processor
+    def inject_now():
+        from datetime import datetime
+        return {'now': datetime.now}
+
+    @app.context_processor
     def inject_overdue_count():
         from flask import session
         from utils import get_overdue_tasks_count
@@ -242,6 +247,18 @@ def create_app(config_class=Config):
     # ============================================================
     #  ГЛОБАЛЬНЫЕ ОБРАБОТЧИКИ ОШИБОК
     # ============================================================
+
+    # ============================================================
+    #  ОТКЛЮЧЕНИЕ КЭША ДЛЯ СТАТИКИ (CSS, JS, иконки)
+    # ============================================================
+
+    @app.after_request
+    def disable_static_cache(response):
+        if request.path.startswith('/static/'):
+            response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+            response.headers['Pragma'] = 'no-cache'
+            response.headers['Expires'] = '0'
+        return response
 
     @app.errorhandler(500)
     def handle_500(e):

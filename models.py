@@ -1411,3 +1411,135 @@ class ConferenceInvite(db.Model):
 
     def __repr__(self):
         return f'<ConferenceInvite {self.id} room={self.room_id} from={self.from_user_id} to={self.to_user_id}>'
+
+
+# ============================================================
+#  ЗАМЕТКИ — личные и проектные
+# ============================================================
+
+class Note(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(300), default='')
+    body = db.Column(db.Text, default='')
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
+    project_id = db.Column(db.Integer, db.ForeignKey('project.id', ondelete='CASCADE'), nullable=True)
+    # Связь с задачей (заметка к завершённой задаче)
+    task_id = db.Column(db.Integer, db.ForeignKey('task.id', ondelete='SET NULL'), nullable=True)
+    # Если project_id NULL — заметка личная
+    # Если task_id NOT NULL — заметка привязана к задаче
+    is_private = db.Column(db.Boolean, default=False, index=True)
+    # is_private=True → заметка видна только автору (даже в проекте)
+    # is_private=False → заметка видна всем участникам проекта
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    updated_at = db.Column(db.DateTime, default=_utcnow, onupdate=_utcnow)
+
+    __table_args__ = (
+        db.Index('idx_note_user', 'user_id'),
+        db.Index('idx_note_project', 'project_id'),
+        db.Index('idx_note_task', 'task_id'),
+        db.Index('idx_note_private', 'user_id', 'is_private'),
+    )
+
+    author = db.relationship('User')
+    task = db.relationship('Task', backref='notes', lazy=True)
+    attachments = db.relationship('NoteAttachment', backref='note', lazy='dynamic',
+                                  cascade='all, delete-orphan')
+
+    def __repr__(self):
+        return f'<Note {self.id} title={self.title[:30]}>'
+
+
+class NoteAttachment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    note_id = db.Column(db.Integer, db.ForeignKey('note.id', ondelete='CASCADE'), nullable=False)
+    original_name = db.Column(db.String(255), nullable=False)
+    stored_name = db.Column(db.String(255), nullable=False)
+    file_size = db.Column(db.Integer)
+    file_type = db.Column(db.String(100))
+    uploaded_by = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'))
+
+    uploader = db.relationship('User')
+
+    def __repr__(self):
+        return f'<NoteAttachment {self.id} note={self.note_id}>'
+
+
+# ============================================================
+#  ОБОРУДОВАНИЕ СУБПОДРЯДЧИКОВ
+# ============================================================
+
+class SubcontractorEquipment(db.Model):
+    """Оборудование субподрядчика (фрезерные, токарные станки и т.д.)."""
+    __tablename__ = 'subcontractor_equipment'
+
+    id = db.Column(db.Integer, primary_key=True)
+    supplier_id = db.Column(
+        db.Integer, db.ForeignKey('supplier.id', ondelete='CASCADE'),
+        nullable=False, index=True
+    )
+    name = db.Column(db.String(200), nullable=False)
+    # 'milling' — фрезерный, 'turning' — токарный, 'grinding' — шлифовальный,
+    # 'laser' — лазерный, 'cnc' — ЧПУ, 'other' — другое
+    equipment_type = db.Column(db.String(30), default='other')
+    description = db.Column(db.Text, nullable=True)
+    specifications = db.Column(db.Text, nullable=True)
+    # Технические характеристики в формате "ключ: значение"
+    category = db.Column(db.String(50), default='general')
+    uploaded_at = db.Column(db.DateTime, default=_utcnow)
+    uploaded_by = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
+
+    uploader = db.relationship('User', foreign_keys=[uploaded_by])
+    supplier = db.relationship('Supplier', backref='equipment', lazy=True)
+
+    TYPE_NAMES = {
+        'milling': 'Фрезерный',
+        'turning': 'Токарный',
+        'grinding': 'Шлифовальный',
+        'laser': 'Лазерный',
+        'cnc': 'ЧПУ',
+        'other': 'Другое',
+    }
+
+    def __repr__(self):
+        return f'<SubcontractorEquipment {self.id} {self.name}>'
+
+
+# ============================================================
+#  ФАЙЛЫ СУБПОДРЯДЧИКОВ
+# ============================================================
+
+class SubcontractorFile(db.Model):
+    """Файлы субподрядчика (предложения, ТЗ, спецификации)."""
+    __tablename__ = 'subcontractor_file'
+
+    id = db.Column(db.Integer, primary_key=True)
+    supplier_id = db.Column(
+        db.Integer, db.ForeignKey('supplier.id', ondelete='CASCADE'),
+        nullable=False, index=True
+    )
+    equipment_id = db.Column(
+        db.Integer, db.ForeignKey('subcontractor_equipment.id', ondelete='CASCADE'),
+        nullable=True, index=True
+    )
+    original_name = db.Column(db.String(255), nullable=False)
+    stored_name = db.Column(db.String(255), nullable=False)
+    file_size = db.Column(db.Integer, default=0)
+    file_type = db.Column(db.String(100), nullable=True)
+    category = db.Column(db.String(50), default='general')
+    # 'general' — общий, 'proposal' — предложение, 'tech_spec' — тех. характеристики
+    description = db.Column(db.Text, nullable=True)
+    uploaded_at = db.Column(db.DateTime, default=_utcnow)
+    uploaded_by = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
+
+    uploader = db.relationship('User', foreign_keys=[uploaded_by])
+    supplier = db.relationship('Supplier', backref='files', lazy=True)
+    equipment = db.relationship('SubcontractorEquipment', backref='files', lazy=True)
+
+    CATEGORY_NAMES = {
+        'general': 'Общий',
+        'proposal': 'Предложение',
+        'tech_spec': 'Технические характеристики',
+    }
+
+    def __repr__(self):
+        return f'<SubcontractorFile {self.id} supplier={self.supplier_id}>'

@@ -499,8 +499,63 @@
 </div>
 {% endif %}
 
+{% if stats.todos %}
+<h2 class="page-break">📝 {{ _('Детальный список To-Do') }} ({{ stats.todos|length }})</h2>
+
+<table class="data">
+    <thead>
+        <tr>
+            <th style="width: 30px;">№</th>
+            <th>{{ _('Задача') }}</th>
+            <th style="width: 110px;">{{ _('Исполнитель') }}</th>
+            <th style="width: 90px;">{{ _('Дедлайн') }}</th>
+            <th style="width: 100px;">{{ _('Статус') }}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for todo in stats.todos %}
+        <tr {% if todo.is_overdue %}style="background: #fef2f2;"{% elif todo.is_done %}style="background: #f0fdf4;"{% endif %}>
+            <td>{{ loop.index }}</td>
+            <td>
+                <strong>{{ todo.title }}</strong>
+                {% if todo.description %}
+                <br><small style="color: #6b7280;">{{ todo.description[:100] }}</small>
+                {% endif %}
+            </td>
+            <td>
+                {% if todo.assignee %}
+                    {{ todo.assignee.first_name }} {{ todo.assignee.last_name }}
+                {% else %}
+                    <span style="color: #9ca3af;">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if todo.due_date %}
+                    {{ todo.due_date.strftime('%d.%m.%Y') }}
+                    {% if todo.is_overdue %}
+                    <br><small class="badge badge-danger">{{ _('просрочено') }}</small>
+                    {% endif %}
+                {% else %}
+                    <span style="color: #9ca3af;">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if todo.is_done %}
+                    <span class="badge badge-success">✔ {{ _('Выполнено') }}</span>
+                {% elif todo.is_overdue %}
+                    <span class="badge badge-danger">⚠ {{ _('Просрочено') }}</span>
+                {% else %}
+                    <span class="badge badge-secondary">○ {{ _('Ожидает') }}</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
 {% if stats.overdue_tasks_list %}
-<h2 style="color: #dc2626;">⚠️ {{ _('Просроченные задачи') }} ({{ stats.overdue_tasks|length }})</h2>
+<h2 style="color: #dc2626;">⚠️ {{ _('Просроченные задачи') }} ({{ stats.overdue_tasks_list|length }})</h2>
 
 <table class="data overdue-table">
     <thead>

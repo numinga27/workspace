@@ -20,7 +20,7 @@
         </div>
 
         <!-- ============================================================ -->
-        <!-- ФОРМА ПРИГЛАШЕНИЯ (автокомплит) -->
+        <!-- ФОРМА ПРИГЛАШЕНИЯ (автокомплит + команда проекта) -->
         <!-- ============================================================ -->
         <div class="card mb-4">
             <div class="card-header py-2 d-flex justify-content-between align-items-center">
@@ -28,23 +28,23 @@
                     <i class="bi bi-person-plus-fill text-primary"></i> {{ _('Пригласить в проект') }}
                 </span>
                 <small class="text-muted">
-                    {{ _('Кликните на поле — увидите всех зарегистрированных') }}
+                    {{ _('Кликните на поле — увидите команду проекта') }}
                 </small>
             </div>
             <div class="card-body">
                 <form method="POST" action="{{ url_for('team.invite_user', project_id=project.id) }}" id="inviteForm">
                     <div class="row g-2 align-items-end">
-                        <div class="col-md-6 position-relative">
+                        <div class="col-md-6">
                             <label class="form-label small">{{ _('Пользователь / Email') }} *</label>
                             <input type="text" name="email" id="inviteUserInput"
                                    class="form-control"
-                                   placeholder="{{ _('Кликните или начните вводить имя / email / компанию...') }}"
+                                   placeholder="{{ _('Начните вводить имя или выберите из списка ниже...') }}"
                                    autocomplete="off" required>
 
-                            {# Выпадающий список #}
+                            {# Выпадающий список: команда проекта + поиск #}
                             <div id="inviteUserResults"
-                                 class="list-group position-absolute w-100 shadow-sm"
-                                 style="z-index: 1000; max-height: 360px; overflow-y: auto; display: none; top: 100%; left: 0;">
+                                 class="list-group w-100 shadow-sm mt-1"
+                                 style="max-height: 360px; overflow-y: auto; display: none; border-radius: 8px;">
                             </div>
                         </div>
                         <div class="col-md-3">
@@ -486,8 +486,7 @@
     flex-shrink: 0;
 }
 #inviteUserResults .list-group-item {
-    border-left: none;
-    border-right: none;
+    border: 1px solid var(--border-light);
     cursor: pointer;
     padding: 8px 12px;
 }
@@ -497,7 +496,11 @@
 #inviteUserResults .list-group-item.active {
     background: var(--accent-light);
     color: var(--text-primary);
-    border-color: var(--border-light);
+    border-color: var(--accent);
+}
+#inviteUserResults {
+    border: 1px solid var(--border-light);
+    background: white;
 }
 </style>
 
@@ -519,7 +522,7 @@ function copyToClipboard(text, btn) {
 }
 
 // ============================================================
-//  АВТОКОМПЛИТ ПОЛЬЗОВАТЕЛЕЙ
+//  АВТОКОМПЛИТ + КОМАНДА ПРОЕКТА
 // ============================================================
 (function() {
     const input = document.getElementById('inviteUserInput');
@@ -532,20 +535,37 @@ function copyToClipboard(text, btn) {
         {% for m in guests %}'{{ m.user.email|lower }}',{% endfor %}
     ]);
 
+    // Данные участников проекта для быстрого показа
+    var projectMembers = [
+        {% for m in members %}
+        {email: '{{ m.user.email|lower }}', name: '{{ m.user.first_name }} {{ m.user.last_name }}', company: '{{ m.user.company or "" }}', role_display: '{{ m.role_display }}'},
+        {% endfor %}
+        {% for m in am_stanko_members %}
+        {email: '{{ m.user.email|lower }}', name: '{{ m.user.first_name }} {{ m.user.last_name }}', company: '{{ m.user.company or "" }}', role_display: '{{ m.role_display }}'},
+        {% endfor %}
+    ];
+
     let timer = null;
     let activeIndex = -1;
     let currentResults = [];
 
     input.addEventListener('focus', function() {
+        // При клике показываем команду проекта (не занятую в проекте)
         if (!this.value.trim()) {
-            doSearch('');
+            showProjectTeam();
         }
     });
 
     input.addEventListener('input', function() {
         const q = this.value.trim();
         clearTimeout(timer);
-        timer = setTimeout(() => doSearch(q), 220);
+        timer = setTimeout(() => {
+            if (q) {
+                doSearch(q);
+            } else {
+                showProjectTeam();
+            }
+        }, 220);
     });
 
     input.addEventListener('keydown', function(e) {
@@ -574,64 +594,100 @@ function copyToClipboard(text, btn) {
         }
     });
 
+    function showProjectTeam() {
+        // Показываем участников проекта, которых ещё нет в проекте
+        var visible = projectMembers.filter(function(u) {
+            return !existingEmails.has(u.email.toLowerCase());
+        });
+
+        if (!visible.length) {
+            resultsBox.innerHTML = '<div class="list-group-item text-muted small py-3 text-center">' +
+                '<i class="bi bi-people"></i> Все участники проекта уже добавлены.' +
+                '<br>Введите email для приглашения нового.' +
+                '</div>';
+        } else {
+            let html = '<div class="list-group-item bg-light small text-muted py-1 px-3" style="cursor: default;">' +
+                '<i class="bi bi-people-fill"></i> Команда проекта (' + visible.length + ')' +
+                '</div>';
+
+            html += visible.map(function(u, i) {
+                var initials = (u.name || '?').split(' ').map(function(w){return w[0];}).join('').toUpperCase().slice(0,2);
+                return '<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" ' +
+                           'data-index="' + i + '" data-email="' + u.email + '">' +
+                           '<div class="avatar-mini">' + initials + '</div>' +
+                           '<div class="flex-grow-1 text-start" style="min-width:0;">' +
+                           '<div class="fw-bold small">' + escapeHtml(u.name) + '</div>' +
+                           '<div class="small text-muted text-truncate">' + escapeHtml(u.email) +
+                           (u.company ? ' · ' + escapeHtml(u.company) : '') + '</div>' +
+                           '</div>' +
+                           '<span class="badge bg-primary" style="font-size:9px;">' + escapeHtml(u.role_display) + '</span>' +
+                           '</button>';
+            }).join('');
+
+            resultsBox.innerHTML = html;
+            resultsBox.style.display = 'block';
+
+            resultsBox.querySelectorAll('button[data-email]').forEach(function(btn) {
+                var idx = parseInt(btn.dataset.index, 10);
+                btn.addEventListener('click', function() { pickUser(visible[idx]); });
+                btn.addEventListener('mouseenter', function() {
+                    activeIndex = idx;
+                    updateActive();
+                });
+            });
+        }
+        currentResults = visible;
+        activeIndex = -1;
+    }
+
     function doSearch(q) {
-        const url = '/admin/api/users/search?limit=20' + (q ? '&q=' + encodeURIComponent(q) : '');
+        var url = '/api/project/{{ project.id }}/members/search?q=' + encodeURIComponent(q);
         fetch(url)
-            .then(r => r.json())
-            .then(data => {
-                const filtered = data.filter(u => !existingEmails.has(u.email.toLowerCase()));
-                currentResults = filtered;
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                currentResults = data;
                 activeIndex = -1;
-                render(filtered, q);
+                renderSearch(data, q);
             })
-            .catch(err => {
+            .catch(function(err) {
                 console.error('Search error:', err);
                 closeResults();
             });
     }
 
-    function render(results, query) {
+    function renderSearch(results, query) {
         if (!results.length) {
-            resultsBox.innerHTML = `
-                <div class="list-group-item text-muted small py-3 text-center">
-                    <i class="bi bi-search"></i> ${query ? '{{ _("Ничего не найдено") }}' : '{{ _("Нет доступных пользователей") }}'}.
-                    <br>${query ? '{{ _("Можно ввести email вручную и пригласить по ссылке.") }}' : ''}
-                </div>`;
+            resultsBox.innerHTML = '<div class="list-group-item text-muted small py-3 text-center">' +
+                '<i class="bi bi-search"></i> Ничего не найдено по запросу "' + escapeHtml(query) + '". ' +
+                'Введите email вручную.' +
+                '</div>';
             resultsBox.style.display = 'block';
             return;
         }
 
-        let html = '';
-        if (!query) {
-            html += `<div class="list-group-item bg-light small text-muted py-1 px-3" style="cursor: default;">
-                <i class="bi bi-people"></i> {{ _('Первые') }} ${results.length} {{ _('зарегистрированных (без участников проекта)') }}
-            </div>`;
-        }
+        var html = '<div class="list-group-item bg-light small text-muted py-1 px-3" style="cursor: default;">' +
+            '<i class="bi bi-search"></i> Найдено: ' + results.length + '</div>';
 
-        html += results.map((u, i) => `
-            <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2"
-                    data-index="${i}" data-email="${escapeHtml(u.email)}">
-                <div class="avatar-mini">${escapeHtml((u.name || '?')[0].toUpperCase())}</div>
-                <div class="flex-grow-1 text-start" style="min-width: 0;">
-                    <div class="fw-bold small">${escapeHtml(u.name)}</div>
-                    <div class="small text-muted text-truncate">
-                        ${escapeHtml(u.email)}
-                        ${u.company ? ' · ' + escapeHtml(u.company) : ''}
-                    </div>
-                </div>
-                <span class="badge bg-secondary" style="font-size: 9px;">
-                    ${escapeHtml(u.role_display)}
-                </span>
-            </button>
-        `).join('');
+        html += results.map(function(u, i) {
+            var initials = (u.first_name + ' ' + (u.last_name || '')).split(' ').map(function(w){return w[0];}).join('').toUpperCase().slice(0,2);
+            return '<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" ' +
+                       'data-index="' + i + '" data-email="' + u.email + '">' +
+                       '<div class="avatar-mini">' + initials + '</div>' +
+                       '<div class="flex-grow-1 text-start" style="min-width:0;">' +
+                       '<div class="fw-bold small">' + escapeHtml(u.first_name) + ' ' + escapeHtml(u.last_name || '') + '</div>' +
+                       '<div class="small text-muted text-truncate">' + escapeHtml(u.email) + '</div>' +
+                       '</div>' +
+                       '<span class="badge bg-primary" style="font-size:9px;">' + escapeHtml(u.role_display) + '</span>' +
+                       '</button>';
+        }).join('');
 
         resultsBox.innerHTML = html;
         resultsBox.style.display = 'block';
 
-        resultsBox.querySelectorAll('button[data-email]').forEach((btn) => {
-            const idx = parseInt(btn.dataset.index, 10);
-            btn.addEventListener('click', () => pickUser(results[idx]));
-            btn.addEventListener('mouseenter', () => {
+        resultsBox.querySelectorAll('button[data-email]').forEach(function(btn) {
+            var idx = parseInt(btn.dataset.index, 10);
+            btn.addEventListener('click', function() { pickUser(results[idx]); });
+            btn.addEventListener('mouseenter', function() {
                 activeIndex = idx;
                 updateActive();
             });
@@ -645,10 +701,10 @@ function copyToClipboard(text, btn) {
     }
 
     function updateActive() {
-        resultsBox.querySelectorAll('button[data-email]').forEach((el) => {
+        resultsBox.querySelectorAll('button[data-email]').forEach(function(el) {
             el.classList.toggle('active', parseInt(el.dataset.index, 10) === activeIndex);
         });
-        const activeEl = resultsBox.querySelector('button.active');
+        var activeEl = resultsBox.querySelector('button.active');
         if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
     }
 
@@ -660,7 +716,7 @@ function copyToClipboard(text, btn) {
     }
 
     function escapeHtml(str) {
-        const div = document.createElement('div');
+        var div = document.createElement('div');
         div.textContent = str == null ? '' : String(str);
         return div.innerHTML;
     }

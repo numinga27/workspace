@@ -162,7 +162,7 @@
                             <label class="form-label small">
                                 {% if is_guest %}{{ _('Отметить статус') }}{% else %}{{ _('Изменить статус') }}{% endif %}
                             </label>
-                            <select name="status" class="form-select">
+                            <select name="status" class="form-select" id="taskStatusSelect">
                                 <option value="new" {% if task.status == 'new' %}selected{% endif %}>🆕 {{ _('Новая') }}</option>
                                 <option value="in_progress" {% if task.status == 'in_progress' %}selected{% endif %}>🔄 {{ _('В работе') }}</option>
                                 <option value="completed" {% if task.status == 'completed' %}selected{% endif %}>✅ {{ _('Завершена') }}</option>
@@ -172,6 +172,28 @@
                             <button type="submit" class="btn btn-primary w-100">
                                 <i class="bi bi-check-circle"></i> {{ _('Обновить') }}
                             </button>
+                        </div>
+                    </div>
+
+                    <!-- Поля заметки при завершении задачи -->
+                    <div id="taskNoteFields" style="display:none;" class="mt-3 p-3 rounded" style="background: var(--bg-tertiary);">
+                        <div class="mb-2">
+                            <label class="form-label small">
+                                <i class="bi bi-sticky"></i> {{ _('Заметка к задаче (опционально)') }}
+                            </label>
+                            <input type="text" name="note_title" class="form-control form-control-sm"
+                                   placeholder="{{ _('Заголовок') }}">
+                        </div>
+                        <div class="mb-2">
+                            <textarea name="note_body" class="form-control" rows="2"
+                                      placeholder="{{ _('Что было сделано? Что нужно учесть?') }}"></textarea>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="note_private" id="taskNotePrivate" checked>
+                            <label class="form-check-label small" for="taskNotePrivate">
+                                <i class="bi bi-lock-fill"></i>
+                                {{ _('Личная заметка — видна только мне') }}
+                            </label>
                         </div>
                     </div>
                 </form>
@@ -211,6 +233,57 @@
             </div>
         </div>
         {% endif %}
+
+        <!-- ============================================================ -->
+        <!--  ЗАМЕТКИ К ЗАДАЧЕ -->
+        <!-- ============================================================ -->
+        <div class="card mb-3" id="taskNotesCard">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-sticky"></i> {{ _('Заметки к задаче') }} <span class="badge bg-secondary" id="taskNotesCount">0</span></span>
+                {% if not is_guest %}
+                <button type="button" class="btn btn-primary btn-sm"
+                        data-bs-toggle="collapse" data-bs-target="#addTaskNoteForm">
+                    <i class="bi bi-plus-lg"></i> {{ _('Добавить') }}
+                </button>
+                {% endif %}
+            </div>
+
+            <!-- Форма добавления заметки -->
+            {% if not is_guest %}
+            <div class="collapse" id="addTaskNoteForm">
+                <div class="card-body">
+                    <form id="addTaskNoteFormEl">
+                        <div class="mb-2">
+                            <input type="text" id="newNoteTitle" class="form-control form-control-sm"
+                                   placeholder="{{ _('Заголовок') }}">
+                        </div>
+                        <div class="mb-2">
+                            <textarea id="newNoteBody" class="form-control" rows="3"
+                                      placeholder="{{ _('Текст заметки...') }}"></textarea>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="newNotePrivate" checked>
+                            <label class="form-check-label small" for="newNotePrivate">
+                                <i class="bi bi-lock-fill"></i>
+                                {{ _('Личная — видна только мне') }}
+                            </label>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="addTaskNote()">
+                            <i class="bi bi-check-circle"></i> {{ _('Сохранить заметку') }}
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Список заметок -->
+            <div class="card-body p-0" id="taskNotesList">
+                <div class="text-center text-muted py-3">
+                    <i class="bi bi-hourglass-split" style="font-size: 24px; opacity: 0.3;"></i>
+                    <p class="small mb-0">{{ _('Загрузка...') }}</p>
+                </div>
+            </div>
+        </div>
 
         {% if not is_guest %}
         <div class="card mb-3">
@@ -778,6 +851,105 @@ function toggleAccessPrivateTask(fileId) {
     const rec = document.getElementById('accessRecipientsTask' + fileId);
     if (check && rec) rec.style.display = check.checked ? 'block' : 'none';
 }
+
+// ─── Show note fields when status = completed ──────────────────
+document.addEventListener('DOMContentLoaded', function() {
+    var statusSelect = document.getElementById('taskStatusSelect');
+    var noteFields = document.getElementById('taskNoteFields');
+    if (statusSelect && noteFields) {
+        statusSelect.addEventListener('change', function() {
+            noteFields.style.display = this.value === 'completed' ? 'block' : 'none';
+        });
+        // Проверяем текущее значение
+        noteFields.style.display = statusSelect.value === 'completed' ? 'block' : 'none';
+    }
+});
+
+// ─── Task Notes ────────────────────────────────────────────────
+var currentTaskId = {{ task.id }};
+var currentUserId = {{ user.id }};
+
+async function loadTaskNotes() {
+    try {
+        var res = await fetch('/api/notes/task/' + currentTaskId);
+        if (!res.ok) return;
+        var notes = await res.json();
+        renderTaskNotes(notes);
+    } catch(e) { console.error(e); }
+}
+
+function renderTaskNotes(notes) {
+    var container = document.getElementById('taskNotesList');
+    var badge = document.getElementById('taskNotesCount');
+    badge.textContent = notes.length;
+
+    if (!notes.length) {
+        container.innerHTML = '<div class="text-center text-muted py-3">' +
+            '<i class="bi bi-sticky" style="font-size: 24px; opacity: 0.3; display: block; margin-bottom: 4px;"></i>' +
+            '<p class="small mb-0">Заметок пока нет</p></div>';
+        return;
+    }
+
+    var html = '';
+    for (var i = 0; i < notes.length; i++) {
+        var n = notes[i];
+        var isOwner = n.author && n.author.first_name !== 'Удалён';
+        var isPrivate = n.is_private;
+        var privateIcon = isPrivate ? '<i class="bi bi-lock-fill text-warning" title="Личная"></i> ' : '';
+        var authorName = '';
+        if (n.author && n.author.first_name) {
+            authorName = ' — ' + n.author.first_name + ' ' + (n.author.last_name || '');
+        }
+        html += '<div class="p-3 border-bottom">' +
+            '<div class="d-flex justify-content-between align-items-start mb-1">' +
+                '<strong class="small">' + privateIcon + (n.title || 'Без заголовка') + '</strong>' +
+                '<div class="d-flex gap-1">' +
+                    (isOwner ? '<button class="btn btn-sm btn-outline-danger p-0 px-1" onclick="deleteTaskNote(' + n.id + ')" title="Удалить"><i class="bi bi-trash-fill" style="font-size:11px;"></i></button>' : '') +
+                '</div>' +
+            '</div>' +
+            '<div class="small mb-1" style="white-space:pre-wrap;">' + (n.body || '') + '</div>' +
+            '<div class="small text-muted">' + authorName + ' · ' + n.created_at + '</div>' +
+        '</div>';
+    }
+    container.innerHTML = html;
+}
+
+async function addTaskNote() {
+    var title = document.getElementById('newNoteTitle').value.trim();
+    var body = document.getElementById('newNoteBody').value.trim();
+    var isPrivate = document.getElementById('newNotePrivate').checked;
+
+    if (!title && !body) { alert('Введите заголовок или текст'); return; }
+
+    try {
+        var res = await fetch('/api/notes/task/' + currentTaskId, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                title: title || 'Заметка',
+                body: body,
+                is_private: isPrivate
+            })
+        });
+        if (!res.ok) { alert('Ошибка: ' + res.status); return; }
+        // Очистить форму
+        document.getElementById('newNoteTitle').value = '';
+        document.getElementById('newNoteBody').value = '';
+        // Загрузить обновлённый список
+        loadTaskNotes();
+    } catch(e) { alert('Ошибка: ' + e.message); }
+}
+
+async function deleteTaskNote(noteId) {
+    if (!confirm('Удалить заметку?')) return;
+    try {
+        await fetch('/api/notes/' + noteId, {method: 'DELETE'});
+        loadTaskNotes();
+    } catch(e) { alert('Ошибка: ' + e.message); }
+}
+
+// Загружаем заметки при загрузке страницы
+loadTaskNotes();
 
 // ─── File preview ──────────────────────────────────────────────
 function openFilePreview(fileId, fileName) {

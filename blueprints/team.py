@@ -1,6 +1,6 @@
 import secrets
 from datetime import timedelta
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session, jsonify
 
 from extensions import db
 from models import User, Project, ProjectMember, Invitation
@@ -213,3 +213,41 @@ def change_member_role(project_id, member_id):
     db.session.commit()
     flash('Роль изменена.', 'success')
     return redirect(url_for('team.project_settings', project_id=project_id))
+
+
+# ============================================================
+#  API — автокомплит участников проекта
+# ============================================================
+
+@bp.route('/api/project/<int:project_id>/members/search')
+@login_required
+def search_project_members(project_id):
+    """Поиск участников проекта по имени — для автокомплита при приглашении."""
+    if not check_project_access(project_id):
+        return jsonify({'error': 'Нет доступа.'}), 403
+
+    query = request.args.get('q', '').strip().lower()
+    if not query:
+        return jsonify([])
+
+    # Получаем всех участников проекта
+    members = ProjectMember.query.filter_by(project_id=project_id).all()
+
+    result = []
+    for m in members:
+        if not m.user or not m.user.is_active:
+            continue
+        full_name = f"{m.user.first_name} {m.user.last_name}".lower()
+        email = (m.user.email or '').lower()
+        if query in full_name or query in email:
+            result.append({
+                'id': m.user.id,
+                'first_name': m.user.first_name,
+                'last_name': m.user.last_name,
+                'email': m.user.email,
+                'role_in_project': m.role_in_project,
+                'role_display': m.role_display,
+                'is_guest': m.is_guest,
+            })
+
+    return jsonify(result)

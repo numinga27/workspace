@@ -130,6 +130,224 @@
             </div>
         </div>
 
+        <!-- ============================================================ -->
+        <!--  КАТАЛОГ ОБОРУДОВАНИЯ (только для субподрядчиков) -->
+        <!-- ============================================================ -->
+        {% if is_subcontractor %}
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>
+                    <i class="bi bi-gear-wide-connected text-info"></i>
+                    Каталог оборудования
+                </span>
+                <button type="button" class="btn btn-primary btn-sm"
+                        data-bs-toggle="collapse" data-bs-target="#addEquipmentForm">
+                    <i class="bi bi-plus-lg"></i> Добавить
+                </button>
+            </div>
+
+            <!-- Форма добавления оборудования -->
+            <div class="collapse" id="addEquipmentForm">
+                <div class="card-body">
+                    <form method="POST"
+                          action="{{ url_for('suppliers.add_equipment', supplier_id=supplier.id) }}">
+                        <div class="mb-2">
+                            <label class="form-label small">Название *</label>
+                            <input type="text" name="name" class="form-control form-control-sm"
+                                   placeholder="Например: Фрезерный станок DMG MORI DMU 50" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Тип оборудования</label>
+                            <select name="equipment_type" class="form-select form-select-sm">
+                                <option value="milling">🔧 Фрезерный</option>
+                                <option value="turning">⚙️ Токарный</option>
+                                <option value="grinding">💎 Шлифовальный</option>
+                                <option value="laser">🔴 Лазерный</option>
+                                <option value="cnc">🖥️ ЧПУ</option>
+                                <option value="other">📦 Другое</option>
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Описание</label>
+                            <textarea name="description" class="form-control form-control-sm" rows="2"
+                                      placeholder="Краткое описание оборудования, производитель, год выпуска..."></textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Технические характеристики</label>
+                            <textarea name="specifications" class="form-control form-control-sm" rows="3"
+                                      placeholder="Макс. скорость шпинделя: 15000 об/мин&#10;Мощность: 11 кВт&#10;Вес: 8500 кг&#10;Рабочий стол: 500x300 мм"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary w-100">
+                            <i class="bi bi-check-circle"></i> Добавить оборудование
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Список оборудования -->
+            <div class="card-body p-0">
+                {% if supplier.equipment|length > 0 %}
+                    {% for e in supplier.equipment|sort(attribute='uploaded_at', reverse=true) %}
+                    <div class="p-3 border-bottom">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                {% if e.equipment_type == 'milling' %}
+                                    <span class="badge bg-info">🔧 Фрезерный</span>
+                                {% elif e.equipment_type == 'turning' %}
+                                    <span class="badge bg-success">⚙️ Токарный</span>
+                                {% elif e.equipment_type == 'grinding' %}
+                                    <span class="badge bg-warning text-dark">💎 Шлифовальный</span>
+                                {% elif e.equipment_type == 'laser' %}
+                                    <span class="badge bg-danger">🔴 Лазерный</span>
+                                {% elif e.equipment_type == 'cnc' %}
+                                    <span class="badge bg-primary">🖥️ ЧПУ</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">📦 Другое</span>
+                                {% endif %}
+                                <strong class="ms-2">{{ e.name }}</strong>
+                            </div>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-secondary p-0 px-1"
+                                        data-bs-toggle="collapse" data-bs-target="#editEquip{{ e.id }}"
+                                        title="Редактировать">
+                                    <i class="bi bi-pencil" style="font-size: 12px;"></i>
+                                </button>
+                                <form method="POST"
+                                      action="{{ url_for('suppliers.delete_equipment', equip_id=e.id) }}"
+                                      onsubmit="return confirm('Удалить оборудование?')">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary p-0 px-1"
+                                            title="Удалить">
+                                        <i class="bi bi-trash-fill text-danger" style="font-size: 12px;"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        {% if e.description %}
+                        <div class="small mb-2">{{ e.description }}</div>
+                        {% endif %}
+
+                        {% if e.specifications %}
+                        <div class="small">
+                            <strong>Характеристики:</strong>
+                            <pre class="small bg-light p-2 rounded mt-1" style="white-space: pre-wrap; font-size: 12px;">{{ e.specifications }}</pre>
+                        </div>
+                        {% endif %}
+
+                        <div class="small text-muted mt-1">
+                            Добавлено: {{ e.uploader.first_name }} {{ e.uploader.last_name }} · {{ e.uploaded_at.strftime('%d.%m.%Y %H:%M') }}
+                        </div>
+
+                        <!-- Форма редактирования -->
+                        <div class="collapse mt-2" id="editEquip{{ e.id }}">
+                            <div class="card card-body p-2" style="background: var(--bg-tertiary);">
+                                <form method="POST"
+                                      action="{{ url_for('suppliers.edit_equipment', equip_id=e.id) }}">
+                                    <div class="mb-2">
+                                        <input type="text" name="name" class="form-control form-control-sm"
+                                               value="{{ e.name }}" placeholder="Название" required>
+                                    </div>
+                                    <div class="mb-2">
+                                        <select name="equipment_type" class="form-select form-select-sm">
+                                            <option value="milling" {% if e.equipment_type == 'milling' %}selected{% endif %}>🔧 Фрезерный</option>
+                                            <option value="turning" {% if e.equipment_type == 'turning' %}selected{% endif %}>⚙️ Токарный</option>
+                                            <option value="grinding" {% if e.equipment_type == 'grinding' %}selected{% endif %}>💎 Шлифовальный</option>
+                                            <option value="laser" {% if e.equipment_type == 'laser' %}selected{% endif %}>🔴 Лазерный</option>
+                                            <option value="cnc" {% if e.equipment_type == 'cnc' %}selected{% endif %}>🖥️ ЧПУ</option>
+                                            <option value="other" {% if e.equipment_type == 'other' %}selected{% endif %}>📦 Другое</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <textarea name="description" class="form-control form-control-sm" rows="2"
+                                                  placeholder="Описание">{{ e.description or '' }}</textarea>
+                                    </div>
+                                    <div class="mb-2">
+                                        <textarea name="specifications" class="form-control form-control-sm" rows="3"
+                                                  placeholder="Технические характеристики">{{ e.specifications or '' }}</textarea>
+                                    </div>
+                                    <button type="submit" class="btn btn-sm btn-primary w-100">
+                                        <i class="bi bi-check-circle"></i> Сохранить
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                        <!-- Файлы к оборудованию -->
+                        <div class="mt-2">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <small class="text-muted">📎 Файлы:</small>
+                                <button type="button" class="btn btn-sm btn-outline-primary p-0 px-1"
+                                        data-bs-toggle="collapse" data-bs-target="#fileEquip{{ e.id }}"
+                                        title="Загрузить файл">
+                                    <i class="bi bi-paperclip" style="font-size: 12px;"></i>
+                                </button>
+                            </div>
+
+                            <!-- Форма загрузки файла -->
+                            <div class="collapse" id="fileEquip{{ e.id }}">
+                                <form method="POST"
+                                      action="{{ url_for('suppliers.upload_subcontractor_file', supplier_id=supplier.id) }}"
+                                      enctype="multipart/form-data"
+                                      class="mb-2 p-2 rounded" style="background: var(--bg-tertiary);">
+                                    <input type="hidden" name="category" value="general">
+                                    <input type="hidden" name="equipment_id" value="{{ e.id }}">
+                                    <div class="mb-1">
+                                        <input type="file" name="file" class="form-control form-control-sm" required>
+                                    </div>
+                                    <div class="mb-1">
+                                        <input type="text" name="description" class="form-control form-control-sm"
+                                               placeholder="Описание файла (например: коммерческое предложение)">
+                                    </div>
+                                    <button type="submit" class="btn btn-sm btn-primary w-100">
+                                        <i class="bi bi-upload"></i> Загрузить
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Список файлов -->
+                            {% if e.files and e.files|length > 0 %}
+                            <div class="mt-1">
+                                {% for f in e.files|sort(attribute='uploaded_at', reverse=true) %}
+                                <div class="d-flex justify-content-between align-items-center p-1 rounded mb-1" style="background: var(--bg-tertiary);">
+                                    <div class="d-flex align-items-center gap-1">
+                                        {% if f.category == 'proposal' %}
+                                            <span class="badge bg-info" style="font-size: 10px;">📄</span>
+                                        {% elif f.category == 'tech_spec' %}
+                                            <span class="badge bg-success" style="font-size: 10px;">⚙️</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary" style="font-size: 10px;">📁</span>
+                                        {% endif %}
+                                        <a href="{{ url_for('suppliers.download_subcontractor_file', file_id=f.id) }}"
+                                           class="text-decoration-none small">
+                                            {{ f.original_name }}
+                                        </a>
+                                        <small class="text-muted">({{ (f.file_size / 1024)|round(0) }} КБ)</small>
+                                    </div>
+                                    <form method="POST"
+                                          action="{{ url_for('suppliers.delete_subcontractor_file', file_id=f.id) }}"
+                                          onsubmit="return confirm('Удалить файл?')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger p-0 px-1"
+                                                title="Удалить">
+                                            <i class="bi bi-trash-fill" style="font-size: 11px;"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center text-muted py-4">
+                        <i class="bi bi-gear-wide" style="font-size: 32px; opacity: 0.3; display: block; margin-bottom: 8px;"></i>
+                        <p class="small mb-0">Оборудования пока нет</p>
+                        <p class="small text-muted">Добавьте описание станков, оборудования субподрядчика</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Проекты -->
         <div class="card">
             <div class="card-header">

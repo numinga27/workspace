@@ -6,7 +6,7 @@ from sqlalchemy.orm import joinedload
 from extensions import db
 from models import (
     User, Task, Todo, File, Milestone, Project, ContactPerson, ProjectMember,
-    TaskRead, TodoRead,
+    TaskRead, TodoRead, Note,
 )
 from decorators import login_required
 from utils import (
@@ -588,7 +588,25 @@ def update_task_status(task_id):
             return redirect(url_for('projects.view_project', project_id=task.project_id))
 
     old_status = task.status
-    task.status = request.form['status']
+    new_status = request.form['status']
+    task.status = new_status
+
+    # Если задача завершена — создаём заметку к задаче
+    note_title = request.form.get('note_title', '').strip()
+    note_body = request.form.get('note_body', '').strip()
+    note_private = request.form.get('note_private') == '1'
+
+    if new_status == 'completed' and (note_title or note_body):
+        note = Note(
+            title=note_title or 'Заметка к задаче',
+            body=note_body,
+            user_id=user.id,
+            project_id=task.project_id,
+            task_id=task.id,
+            is_private=note_private,
+        )
+        db.session.add(note)
+
     db.session.commit()
 
     if old_status != task.status:

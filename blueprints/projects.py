@@ -5,7 +5,7 @@ from extensions import db
 from models import (
     User, Project, ProjectMember, Task, Milestone, Message, Folder, File,
     Todo, Report, Event, Supplier, ContactPerson,
-    Company,
+    Company, Note,
 )
 from decorators import login_required
 from utils import (
@@ -433,6 +433,15 @@ def view_project(project_id):
     events = Event.query.filter_by(project_id=project.id, event_type='project')\
         .order_by(Event.start_time).all()
 
+    # ─── Проектные заметки ──────────────────────────────────────
+    project_notes = (
+        Note.query
+        .filter_by(project_id=project.id, is_private=False)
+        .order_by(Note.updated_at.desc())
+        .all()
+    )
+    project_notes_count = len(project_notes)
+
     overdue_milestones = [m for m in milestones if m.is_overdue]
     overdue_tasks = [t for t in tasks_all if t.is_overdue]
 
@@ -506,7 +515,9 @@ def view_project(project_id):
                             project_days_overdue=project.days_overdue,
                             todo_stats=get_todo_stats(project.id),
                              unread_ids=unread_ids_sorted,
-                           mentionable_admins=mentionable_admins,
+                            mentionable_admins=mentionable_admins,
+                            project_notes=project_notes,
+                            project_notes_count=project_notes_count,
                            filter_assignee=filter_assignee,
                            filter_status=filter_status,
                            filter_due_from=filter_due_from,

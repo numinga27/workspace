@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% block title %}Заметки{% endblock %}
+{% block content %}
+<style>
+.notes-layout { display:flex; height:calc(100vh - var(--header-height) - 20px); overflow:hidden; }
+.notes-sidebar { width:320px; min-width:280px; background:var(--bg-secondary); border-right:1px solid var(--border-light); display:flex; flex-direction:column; }
+.notes-sidebar-header { padding:16px; border-bottom:1px solid var(--border-light); display:flex; align-items:center; justify-content:space-between; }
+.notes-sidebar-header h2 { font-size:22px; font-weight:700; margin:0; color:var(--text-primary); }
+.btn-new-note { width:32px; height:32px; border-radius:50%; background:var(--accent); color:white; border:none; font-size:20px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.notes-search { padding:8px 16px; border-bottom:1px solid var(--border-light); }
+.notes-search input { width:100%; padding:8px 12px; border-radius:8px; border:1px solid var(--border-light); background:var(--bg-tertiary); color:var(--text-primary); }
+.notes-list { flex:1; overflow-y:auto; padding:4px 0; }
+.note-item { padding:12px 16px; cursor:pointer; border-bottom:1px solid var(--border-light); }
+.note-item:hover { background:var(--bg-tertiary); }
+.note-item.active { background:var(--accent-light); border-left:3px solid var(--accent); }
+.note-item-title { font-weight:600; font-size:15px; color:var(--text-primary); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.note-item-preview { font-size:13px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.note-item-meta { font-size:11px; color:var(--text-tertiary); margin-top:4px; display:flex; gap:8px; }
+.note-badge { display:inline-block; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:600; background:var(--accent-light); color:var(--accent); }
+.notes-editor { flex:1; display:flex; flex-direction:column; background:var(--bg-primary); }
+.notes-editor-empty { flex:1; display:flex; align-items:center; justify-content:center; color:var(--text-tertiary); font-size:18px; }
+.notes-editor-content { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+.notes-editor-toolbar { padding:12px 20px; border-bottom:1px solid var(--border-light); display:flex; gap:8px; align-items:center; background:var(--bg-secondary); }
+.notes-title-input { width:100%; padding:20px 24px 0; border:none; background:transparent; font-size:24px; font-weight:700; color:var(--text-primary); outline:none; }
+.notes-title-input::placeholder { color:var(--text-tertiary); }
+.notes-body-input { flex:1; width:100%; padding:8px 24px 24px; border:none; background:transparent; font-size:15px; line-height:1.6; color:var(--text-primary); resize:none; outline:none; }
+.notes-body-input::placeholder { color:var(--text-tertiary); }
+.notes-attachments { padding:12px 24px; border-top:1px solid var(--border-light); background:var(--bg-secondary); }
+.notes-attachments-title { font-size:13px; font-weight:600; color:var(--text-secondary); margin-bottom:8px; }
+.notes-attachments-grid { display:flex; flex-wrap:wrap; gap:8px; }
+.note-attachment-item { display:flex; align-items:center; gap:6px; padding:6px 10px; background:var(--bg-tertiary); border-radius:6px; font-size:13px; color:var(--text-primary); text-decoration:none; border:1px solid var(--border-light); }
+.note-attachment-item:hover { background:var(--accent-light); }
+.note-attachment-item .btn-delete { color:var(--danger); cursor:pointer; font-size:16px; padding:0 2px; }
+/* Custom modal */
+.note-modal-overlay { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center; }
+.note-modal-overlay.show { display:flex; }
+.note-modal-box { background:var(--bg-secondary); border-radius:12px; padding:24px; max-width:400px; width:90%; max-height:80vh; overflow-y:auto; }
+.note-modal-box h5 { margin:0 0 16px; color:var(--text-primary); font-size:18px; }
+.note-modal-box label { display:block; margin-bottom:4px; font-weight:600; color:var(--text-primary); font-size:14px; }
+.note-modal-box input, .note-modal-box select { width:100%; padding:8px 12px; border-radius:8px; border:1px solid var(--border-light); background:var(--bg-tertiary); color:var(--text-primary); margin-bottom:12px; }
+.note-modal-box .btn-row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+.note-modal-box .btn-cancel { padding:8px 16px; background:var(--bg-tertiary); border:1px solid var(--border-light); border-radius:6px; color:var(--text-primary); cursor:pointer; }
+.note-modal-box .btn-save { padding:8px 16px; background:var(--accent); border:none; border-radius:6px; color:white; cursor:pointer; }
+@media (max-width:768px) {
+    .notes-layout { flex-direction:column; }
+    .notes-sidebar { width:100%; height:50vh; }
+    .notes-editor { height:50vh; }
+}
+</style>
+
+<div class="notes-layout">
+    <div class="notes-sidebar">
+        <div class="notes-sidebar-header">
+            <h2>Заметки</h2>
+            <button class="btn-new-note" onclick="showNewNoteModal()">+</button>
+        </div>
+        <div class="notes-search">
+            <input type="text" id="notesSearch" placeholder="Поиск..." oninput="filterNotes()">
+        </div>
+        <div class="notes-list" id="notesList"></div>
+    </div>
+    <div class="notes-editor" id="notesEditor">
+        <div class="notes-editor-empty">Выберите заметку или создайте новую</div>
+    </div>
+</div>
+
+<div class="note-modal-overlay" id="newNoteModal">
+    <div class="note-modal-box">
+        <h5>Новая заметка</h5>
+        <label>Заголовок</label>
+        <input type="text" id="newNoteTitle" placeholder="Без заголовка">
+        <label>Тип заметки</label>
+        <select id="newNoteType" onchange="toggleProjectSelect()">
+            <option value="personal">Личная</option>
+            <option value="project">Проектная</option>
+        </select>
+        <div id="projectSelectWrap" style="display:none;">
+            <label>Проект</label>
+            <select id="newNoteProject">
+                <option value="">Выберите проект</option>
+                {% for project in projects %}
+                <option value="{{ project.id }}">{{ project.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="btn-row">
+            <button class="btn-cancel" onclick="hideNewNoteModal()">Отмена</button>
+            <button class="btn-save" onclick="createNoteFromModal()">Создать</button>
+        </div>
+    </div>
+</div>
+
+<script>
+var CURRENT_PROJECT_ID = {{ project_id or 'null' }};
+var currentNoteId = null;
+var notes = [];
+
+function showNewNoteModal() {
+    document.getElementById('newNoteModal').classList.add('show');
+    document.getElementById('newNoteTitle').value = '';
+    if (CURRENT_PROJECT_ID) {
+        document.getElementById('newNoteType').value = 'project';
+        document.getElementById('newNoteProject').value = CURRENT_PROJECT_ID;
+        toggleProjectSelect();
+    } else {
+        document.getElementById('newNoteType').value = 'personal';
+        toggleProjectSelect();
+    }
+}
+
+function hideNewNoteModal() {
+    document.getElementById('newNoteModal').classList.remove('show');
+}
+
+function toggleProjectSelect() {
+    var val = document.getElementById('newNoteType').value;
+    document.getElementById('projectSelectWrap').style.display = val === 'project' ? 'block' : 'none';
+}
+
+async function loadNotes() {
+    try {
+        var params = new URLSearchParams();
+        if (CURRENT_PROJECT_ID) params.set('project_id', CURRENT_PROJECT_ID);
+        var res = await fetch('/api/notes?' + params);
+        if (!res.ok) return;
+        notes = await res.json();
+        renderNotesList();
+    } catch(e) { console.error(e); }
+}
+
+function renderNotesList() {
+    var list = document.getElementById('notesList');
+    var search = document.getElementById('notesSearch').value.toLowerCase();
+    var filtered = notes.filter(function(n) {
+        return n.title.toLowerCase().includes(search) || n.body_preview.toLowerCase().includes(search);
+    });
+    var html = '';
+    for (var i = 0; i < filtered.length; i++) {
+        var n = filtered[i];
+        var isActive = n.id === currentNoteId ? ' active' : '';
+        var badge = n.is_project ? '<span class="note-badge">Проект</span> ' : '';
+        var author = '';
+        if (n.is_project && n.author && n.author.first_name) {
+            author = '<span>' + n.author.first_name + ' ' + (n.author.last_name||'') + '</span>';
+        }
+        var attach = n.attachment_count > 0 ? '<span>📎 ' + n.attachment_count + '</span>' : '';
+        html += '<div class="note-item' + isActive + '" onclick="openNote(' + n.id + ')">' +
+            '<div class="note-item-title">' + badge + n.title + '</div>' +
+            '<div class="note-item-preview">' + n.body_preview + '</div>' +
+            '<div class="note-item-meta"><span>' + n.updated_at + '</span>' + author + ' ' + attach + '</div>' +
+        '</div>';
+    }
+    list.innerHTML = html;
+}
+
+function filterNotes() { renderNotesList(); }
+
+async function createNoteFromModal() {
+    var title = document.getElementById('newNoteTitle').value || 'Без заголовка';
+    var type = document.getElementById('newNoteType').value;
+    var project_id = null;
+    if (type === 'project') {
+        project_id = parseInt(document.getElementById('newNoteProject').value);
+        if (!project_id) { alert('Выберите проект'); return; }
+    }
+    try {
+        var res = await fetch('/api/notes', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({title: title, body: '', type: type, project_id: project_id})
+        });
+        if (!res.ok) { alert('Ошибка: ' + res.status); return; }
+        var data = await res.json();
+        hideNewNoteModal();
+        await loadNotes();
+        if (data.note_id) openNote(data.note_id);
+    } catch(e) { alert('Ошибка: ' + e.message); }
+}
+
+async function openNote(id) {
+    currentNoteId = id;
+    renderNotesList();
+    try {
+        var res = await fetch('/api/notes/' + id);
+        if (!res.ok) return;
+        var note = await res.json();
+        var editor = document.getElementById('notesEditor');
+        var attHtml = '';
+        if (note.attachments) {
+            for (var i = 0; i < note.attachments.length; i++) {
+                var a = note.attachments[i];
+                attHtml += '<a href="/attachment/' + a.id + '/download" class="note-attachment-item" target="_blank">📎 ' + a.original_name + '<span class="btn-delete" onclick="deleteAttachment(' + a.id + ',' + id + ')">&times;</span></a>';
+            }
+        }
+        var badge = note.is_project ? '<span class="badge bg-primary ms-2">Проект</span>' : '';
+        var author = '';
+        if (note.is_project && note.author && note.author.first_name) {
+            author = '<span class="small text-muted ms-2">✏️ ' + note.author.first_name + ' ' + (note.author.last_name||'') + '</span>';
+        }
+        editor.innerHTML = '<div class="notes-editor-content">' +
+            '<div class="notes-editor-toolbar">' +
+                '<button class="btn btn-outline-danger btn-sm" onclick="deleteNote(' + id + ')">Удалить</button>' +
+                badge + author +
+            '</div>' +
+            '<input class="notes-title-input" id="noteTitle" value="' + (note.title||'').replace(/"/g,'&quot;') + '" placeholder="Заголовок" oninput="autoSave()">' +
+            '<textarea class="notes-body-input" id="noteBody" placeholder="Текст заметки..." oninput="autoSave()">' + (note.body||'') + '</textarea>' +
+            '<div class="notes-attachments">' +
+                '<div class="notes-attachments-title">Вложения</div>' +
+                '<div class="notes-attachments-grid">' + attHtml + '</div>' +
+                '<input type="file" multiple id="attachInput" style="display:none" onchange="uploadAttachments(' + id + ')">' +
+                '<button class="btn btn-sm btn-outline-secondary mt-2" onclick="document.getElementById(\'attachInput\').click()">Прикрепить файл</button>' +
+            '</div>' +
+        '</div>';
+    } catch(e) { console.error(e); }
+}
+
+var saveTimeout;
+function autoSave() {
+    clearTimeout(saveTimeout);
+    saveTimeout = setTimeout(saveCurrentNote, 1000);
+}
+
+async function saveCurrentNote() {
+    if (!currentNoteId) return;
+    var title = document.getElementById('noteTitle').value;
+    var body = document.getElementById('noteBody').value;
+    await fetch('/api/notes/' + currentNoteId, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title: title, body: body})
+    });
+    await loadNotes();
+}
+
+async function deleteNote(id) {
+    if (!confirm('Удалить заметку?')) return;
+    await fetch('/api/notes/' + id, {method: 'DELETE'});
+    currentNoteId = null;
+    document.getElementById('notesEditor').innerHTML = '<div class="notes-editor-empty">Заметка удалена. Создайте новую.</div>';
+    await loadNotes();
+}
+
+async function uploadAttachments(noteId) {
+    var input = document.getElementById('attachInput');
+    if (!input.files.length) return;
+    var formData = new FormData();
+    for (var i = 0; i < input.files.length; i++) formData.append('file', input.files[i]);
+    await fetch('/api/notes/' + noteId + '/attach', {method: 'POST', body: formData});
+    await openNote(noteId);
+}
+
+loadNotes();
+</script>
+{% endblock %}

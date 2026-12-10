@@ -18,8 +18,8 @@ ALLOWED_EXT = {
     '.pdf', '.txt', '.zip', '.rar', '.7z',
     '.doc', '.docx', '.xls', '.xlsx',
 }
-MAX_FILE_SIZE = 8 * 1024 * 1024        # 8 MB на файл
-MAX_FILES_PER_MESSAGE = 5
+MAX_FILE_SIZE = 50 * 1024 * 1024        # 50 MB на файл
+MAX_FILES_PER_MESSAGE = 3
 
 
 def is_allowed(filename: str) -> bool:

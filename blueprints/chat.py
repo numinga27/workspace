@@ -33,6 +33,7 @@ def send_message(project_id):
 
     text = (request.form.get('message') or '').strip()
     user_id = session['user_id']
+    user = db.session.get(User, user_id)
     reply_to_id = request.form.get('reply_to_id', type=int)
 
     uploads = [f for f in request.files.getlist('attachments') if f and f.filename]
@@ -83,6 +84,29 @@ def send_message(project_id):
 
     db.session.commit()
 
+    # AJAX-запрос → JSON с данными нового сообщения
+    if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.args.get('ajax') == '1' or request.form.get('ajax') == '1':
+        is_own = True
+        return jsonify({
+            'success': True,
+            'message': {
+                'id': message.id,
+                'is_own': is_own,
+                'author': f'{user.first_name} {user.last_name}',
+                'text': message.text,
+                'created_at': message.created_at.strftime('%H:%M %d.%m.%Y'),
+                'reply_to_id': reply_to_id,
+                'attachments': [
+                    {
+                        'id': att.id,
+                        'original_name': att.original_name,
+                        'file_type': att.file_type,
+                    }
+                    for att in message.attachments
+                ] if message.attachments else [],
+            }
+        })
+
     # Создаём уведомления для всех участников проекта (кроме автора)
     try:
         members = ProjectMember.query.filter_by(project_id=project_id).all()
@@ -99,7 +123,6 @@ def send_message(project_id):
                 related_id=message.id,
             ).first()
             if not existing:
-                user = db.session.get(User, user_id)
                 author_name = f'{user.first_name} {user.last_name}'
                 n = Notification(
                     user_id=m.user_id,

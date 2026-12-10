@@ -1010,8 +1010,9 @@ h5 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 }
 .chat-box .message.other {
     margin-right: auto;
-    background: var(--ios-bg-primary);
-    color: var(--text-primary);
+    background: #ffffff !important;
+    color: #111827 !important;
+    border-color: #e5e7eb !important;
 }
 .chat-box .message .author {
     font-weight: 600;
@@ -1537,11 +1538,23 @@ a:hover {
         border-color: var(--border-light);
     }
     .chat-box {
-        background: var(--bg-tertiary);
+        background: #f9fafb;
     }
     .chat-box .message {
-        background: var(--bg-secondary);
-        border-color: var(--border-light);
+        background: #ffffff !important;
+        color: #111827 !important;
+        border-color: #e5e7eb !important;
+    }
+    .chat-box .message.other {
+        background: #ffffff !important;
+        color: #111827 !important;
+        border-color: #e5e7eb !important;
+    }
+    .chat-box .message.other .author {
+        color: #007AFF !important;
+    }
+    .chat-box .message.other .time {
+        color: #6b7280 !important;
     }
     .modal-content {
         background: var(--bg-secondary);

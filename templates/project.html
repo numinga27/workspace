@@ -199,7 +199,7 @@
     <div class="card-body py-3">
         <div class="d-flex align-items-center gap-3 flex-wrap">
             <div class="d-flex align-items-center gap-2">
-                <span class="fw-bold" style="font-size: 12px; color: var(--text-secondary);">{{ _('Прогресс') }}</span>
+                <span class="fw-bold" style="font-size: 12px; color: #6b7280;">{{ _('Прогресс') }}</span>
                 <span class="fw-bold" style="font-size: 20px; color: var(--accent); line-height: 1;">
                     {{ project.completion_percentage }}%
                 </span>
@@ -481,6 +481,11 @@
     <li class="nav-item">
         <a class="nav-link" id="chat-tab" data-bs-toggle="tab" href="#chat" role="tab">
             <i class="bi bi-chat-dots"></i> {{ _('Чат') }} <span class="badge bg-secondary">{{ total_messages }}</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" id="notes-tab" data-bs-toggle="tab" href="#notes" role="tab">
+            <i class="bi bi-sticky"></i> {{ _('Заметки') }} <span class="badge bg-secondary">{{ project_notes_count }}</span>
         </a>
     </li>
 </ul>
@@ -868,14 +873,14 @@
                                     <th style="width: 120px;" class="text-end">{{ _('Действия') }}</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody style="color: #111827;">
                                 {% for task in tasks %}
                                 <tr data-task-id="{{ task.id }}"
                                     class="{% if task.is_overdue %}table-danger-light{% elif task.status == 'completed' %}table-success-light{% endif %}">
                                     <td>
                                         <a href="{{ url_for('tasks.view_task', task_id=task.id) }}"
                                            class="text-decoration-none fw-bold d-block"
-                                           style="color: var(--text-primary);">
+                                           style="color: #111827 !important;">
                                             {{ task.title }}
                                         </a>
                                         {% if task.description %}
@@ -930,8 +935,8 @@
                                     <td>
                                         {% if task.assignee %}
                                         <div class="d-flex align-items-center gap-1">
-                                            <i class="bi bi-person-circle text-muted"></i>
-                                            <span class="small">{{ task.assignee.first_name }} {{ task.assignee.last_name }}</span>
+                                            <i class="bi bi-person-circle" style="color: #6b7280;"></i>
+                                            <span class="small" style="color: #374151;">{{ task.assignee.first_name }} {{ task.assignee.last_name }}</span>
                                         </div>
                                         {% else %}
                                         <span class="text-muted small fst-italic">{{ _('не назначен') }}</span>
@@ -1737,6 +1742,77 @@
                     </div>
                 </div>
             </div>
+
+            <!-- ЗАМЕТКИ -->
+            <div class="tab-pane fade" id="notes" role="tabpanel">
+                <div class="card">
+                    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-sticky"></i> {{ _('Заметки проекта') }}</span>
+                        <button class="btn btn-sm btn-primary" onclick="openNoteModal({{ project.id }})">
+                            <i class="bi bi-plus-lg"></i> {{ _('Новая') }}
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="projectNotesList">
+                            {% for note in project_notes %}
+                            <div class="note-card mb-2 p-3 border-bottom" data-note-id="{{ note.id }}" onclick="viewNote({{ note.id }}, {{ project.id }})">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div class="flex-grow-1">
+                                        <div class="fw-bold small" style="color: #111827;">{{ note.title or 'Без заголовка' }}</div>
+                                        <div class="small text-muted mt-1" style="color: #374151;">{{ (note.body or '')[:150].replace('\n', ' ') }}</div>
+                                    </div>
+                                    <div class="text-end ms-2" style="white-space:nowrap;">
+                                        <div class="small text-muted" style="color: #6b7280;">{{ note.updated_at.strftime('%d.%m.%Y %H:%M') if note.updated_at else note.created_at.strftime('%d.%m.%Y %H:%M') if note.created_at else '' }}</div>
+                                        {% if note.author %}
+                                        <div class="small text-muted" style="color: #9ca3af;">{{ note.author.first_name }} {{ note.author.last_name }}</div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% if not project_notes %}
+                        <div class="text-center text-muted py-5">
+                            <i class="bi bi-sticky" style="font-size: 32px; display: block; margin-bottom: 8px; opacity: 0.3;"></i>
+                            <div>{{ _('Заметок пока нет') }}</div>
+                            <button class="btn btn-sm btn-outline-primary mt-2" onclick="openNoteModal({{ project.id }})">
+                                <i class="bi bi-plus-lg"></i> {{ _('Создать заметку') }}
+                            </button>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Модальное окно просмотра/редактирования заметки -->
+                <div class="modal fade" id="noteViewModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-lg">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="noteViewTitle">Заметка</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div id="noteViewBody" style="white-space: pre-wrap; color: #111827; line-height: 1.6;"></div>
+                                <div id="noteViewMeta" class="mt-3 small text-muted" style="color: #6b7280 !important;"></div>
+                            </div>
+                            <div class="modal-footer">
+                                <input type="text" id="noteEditTitle" class="form-control form-control-sm mb-2" placeholder="Заголовок" style="display:none;">
+                                <textarea id="noteEditBody" class="form-control" rows="6" placeholder="Текст заметки..." style="display:none;"></textarea>
+                                <button class="btn btn-sm btn-outline-primary" id="noteEditBtn" onclick="toggleNoteEdit()" style="display:none;">
+                                    <i class="bi bi-pencil"></i> {{ _('Редактировать') }}
+                                </button>
+                                <button class="btn btn-sm btn-primary" id="noteSaveBtn" onclick="saveNote()" style="display:none;">
+                                    <i class="bi bi-check-lg"></i> {{ _('Сохранить') }}
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger" id="noteDeleteBtn" onclick="deleteNoteFromProject()" style="display:none;">
+                                    <i class="bi bi-trash"></i> {{ _('Удалить') }}
+                                </button>
+                                <button class="btn btn-secondary" data-bs-dismiss="modal">{{ _('Закрыть') }}</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -1757,7 +1833,8 @@
                 <div class="d-flex justify-content-between align-items-start mb-3">
                     <div class="flex-grow-1" style="min-width: 0;">
                         <a href="{{ url_for('pdf.employee_report_view', project_id=project.id, user_id=m.user.id) }}"
-                           class="text-decoration-none text-dark fw-bold small d-block">
+                           class="text-decoration-none fw-bold small d-block"
+                           style="color: #111827 !important;">
                             <i class="bi bi-person-circle"></i>
                             {{ m.user.first_name }} {{ m.user.last_name }}
                             {% if m.user.id == project.created_by %}
@@ -1807,7 +1884,8 @@
                 <div class="d-flex justify-content-between align-items-start mb-3">
                     <div class="flex-grow-1" style="min-width: 0;">
                         <a href="{{ url_for('tasks.user_all_tasks', user_id=m.user.id) }}"
-                           class="text-decoration-none text-dark fw-bold small d-block">
+                           class="text-decoration-none fw-bold small d-block"
+                           style="color: #111827 !important;">
                             <i class="bi bi-person-circle"></i>
                             {{ m.user.first_name }} {{ m.user.last_name }}
                         </a>
@@ -3420,50 +3498,146 @@ function showAttachPreview(input) {
     pointer-events: none;
 }
 
-/* ─── Тёмная тема — чат (явные цвета, поверх CSS-переменных) ─── */
-@media (prefers-color-scheme: dark) {
-    .chat-box .message.other {
-        background: #1a1a24 !important;
-        color: #e5e7eb !important;
-        border-color: #2d2d3a !important;
-    }
-    .chat-box .message.other .author {
-        color: #818cf8 !important;
-    }
-    .chat-box .message.other .time {
-        color: #6b7280 !important;
-    }
-    .chat-box .message.other .mention {
-        background: rgba(129,140,248,0.2) !important;
-        color: #c7d2fe !important;
-    }
-    .chat-box .message.other .mention:hover {
-        background: rgba(129,140,248,0.35) !important;
-    }
-    .chat-box .message.own .read-dot {
-        color: #6b7280 !important;
-    }
-    .chat-box .message.own .read-dot.read-done {
-        color: #e5e7eb !important;
-    }
-    .read-dot {
-        color: #6b7280 !important;
-    }
-    .read-done {
-        color: #e5e7eb !important;
-    }
-    .unread-divider span {
-        background: #0f0f14 !important;
-        color: #6b7280 !important;
-    }
-    .unread-divider hr {
-        border-color: #2d2d3a !important;
-    }
-    .reply-quote {
-        background: rgba(129,140,248,0.08) !important;
-        border-color: #2d2d3a !important;
-        color: #9ca3af !important;
-    }
+/* ─── Чат — светлая тема (явные цвета, !important для надёжности) ─── */
+.chat-box {
+    background: #f9fafb !important;
+}
+.chat-box .message.other {
+    background: #ffffff !important;
+    color: #111827 !important;
+    border-color: #e5e7eb !important;
+}
+.chat-box .message.other .author {
+    color: #007AFF !important;
+}
+.chat-box .message.other .time {
+    color: #6b7280 !important;
+}
+.chat-box .message.other .mention {
+    background: #fef3c7 !important;
+    color: #92400e !important;
+}
+.chat-box .message.other .mention:hover {
+    background: #fde68a !important;
+}
+
+/* ─── Стили для заметок в проекте ─── */
+.note-card {
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+.note-card:hover {
+    background: var(--accent-light);
+}
+.note-card.active {
+    background: var(--accent-light);
+    border-left: 3px solid var(--accent);
 }
 </style>
+
+<script>
+// ─── Заметки проекта ──────────────────────────────────────────
+var currentViewNoteId = null;
+
+function viewNote(noteId, projectId) {
+    currentViewNoteId = noteId;
+    fetch('/api/notes/' + noteId)
+        .then(r => r.json())
+        .then(note => {
+            document.getElementById('noteViewTitle').textContent = note.title || 'Без заголовка';
+            document.getElementById('noteViewBody').textContent = note.body || '';
+            var meta = '';
+            if (note.author) {
+                meta = '✏️ ' + note.author.first_name + ' ' + (note.author.last_name||'') + ' · ';
+            }
+            meta += '📅 ' + (note.created_at || '');
+            document.getElementById('noteViewMeta').textContent = meta;
+
+            // Кнопки редактирования — только для автора или если не приватная
+            var isOwner = false; // будет проверено ниже
+            document.getElementById('noteEditTitle').value = note.title || '';
+            document.getElementById('noteEditBody').value = note.body || '';
+            document.getElementById('noteEditBtn').style.display = 'inline-block';
+            document.getElementById('noteSaveBtn').style.display = 'none';
+            document.getElementById('noteDeleteBtn').style.display = 'inline-block';
+            document.getElementById('noteEditTitle').style.display = 'none';
+            document.getElementById('noteEditBody').style.display = 'none';
+
+            var modal = new bootstrap.Modal(document.getElementById('noteViewModal'));
+            modal.show();
+        })
+        .catch(e => console.error('Error loading note:', e));
+}
+
+function openNoteModal(projectId) {
+    var title = prompt('Заголовок заметки:');
+    if (!title) return;
+    var body = prompt('Текст заметки (опционально):') || '';
+    fetch('/api/notes', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            title: title,
+            body: body,
+            type: 'project',
+            project_id: projectId,
+            is_private: false
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        }
+    })
+    .catch(e => console.error('Error creating note:', e));
+}
+
+function toggleNoteEdit() {
+    var titleInput = document.getElementById('noteEditTitle');
+    var bodyInput = document.getElementById('noteEditBody');
+    var editBtn = document.getElementById('noteEditBtn');
+    var saveBtn = document.getElementById('noteSaveBtn');
+
+    if (titleInput.style.display === 'none') {
+        titleInput.style.display = 'block';
+        bodyInput.style.display = 'block';
+        editBtn.style.display = 'none';
+        saveBtn.style.display = 'inline-block';
+    }
+}
+
+function saveNote() {
+    var title = document.getElementById('noteEditTitle').value;
+    var body = document.getElementById('noteEditBody').value;
+    if (!title.trim()) { alert('Введите заголовок'); return; }
+
+    fetch('/api/notes/' + currentViewNoteId, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title: title, body: body})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        }
+    })
+    .catch(e => console.error('Error saving note:', e));
+}
+
+function deleteNoteFromProject() {
+    if (!confirm('Удалить заметку?')) return;
+    fetch('/api/notes/' + currentViewNoteId, {method: 'DELETE'})
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                var modal = bootstrap.Modal.getInstance(document.getElementById('noteViewModal'));
+                modal.hide();
+                location.reload();
+            }
+        })
+        .catch(e => console.error('Error deleting note:', e));
+}
+</script>
 {% endblock %}
