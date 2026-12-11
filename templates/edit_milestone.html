@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-7">
+        <div class="mb-3">
+            <a href="{{ url_for('projects.view_project', project_id=project_id) }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left"></i> {{ _('К проекту') }}
+            </a>
+        </div>
+
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h4 class="mb-0"><i class="bi bi-pencil"></i> {{ _('Редактирование вехи') }}</h4>
+                <a href="{{ url_for('projects.view_project', project_id=project_id) }}" class="btn btn-sm btn-light">
+                    <i class="bi bi-x"></i>
+                </a>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+
+                    <!-- Название -->
+                    <div class="mb-3">
+                        <label class="form-label">{{ _('Название') }} *</label>
+                        <input type="text" name="name" class="form-control"
+                               value="{{ milestone.name }}" required autofocus>
+                    </div>
+
+                    <!-- Описание -->
+                    <div class="mb-3">
+                        <label class="form-label">{{ _('Описание') }}</label>
+                        <textarea name="description" class="form-control"
+                                  rows="3">{{ milestone.description or '' }}</textarea>
+                    </div>
+
+                    <!-- Дедлайн -->
+                    <div class="mb-3">
+                        <label class="form-label">{{ _('Дедлайн') }}</label>
+                        <input type="date" name="due_date" class="form-control"
+                               value="{{ milestone.due_date.strftime('%Y-%m-%d') if milestone.due_date else '' }}">
+                        {% if milestone.due_date %}
+                        <small class="text-muted">{{ _('Текущий:') }} {{ milestone.due_date.strftime('%d.%m.%Y') }}</small>
+                        {% else %}
+                        <small class="text-muted">{{ _('Не установлен') }}</small>
+                        {% endif %}
+                    </div>
+
+                    <!-- Статус (информация) -->
+                    <div class="alert alert-info mb-3">
+                        <i class="bi bi-info-circle"></i>
+                        {{ _('Статус завершения') }}:
+                        {% if milestone.is_completed %}
+                            <span class="badge bg-success">{{ _('Завершена') }}</span>
+                            {% if milestone.completed_at %}
+                            <br><small>{{ _('Завершена:') }} {{ milestone.completed_at.strftime('%d.%m.%Y %H:%M') }}</small>
+                            {% endif %}
+                        {% else %}
+                            <span class="badge bg-secondary">{{ _('Не завершена') }}</span>
+                        {% endif %}
+                        <br>
+                        <small class="text-muted">
+                            {{ _('Для отметки завершения вернитесь на страницу проекта и используйте кнопку ✓') }}
+                        </small>
+                    </div>
+
+                    <!-- Кнопки -->
+                    <div class="d-flex justify-content-between mt-3">
+                        <a href="{{ url_for('projects.view_project', project_id=project_id) }}"
+                           class="btn btn-secondary">
+                            <i class="bi bi-x"></i> {{ _('Отмена') }}
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-circle"></i> {{ _('Сохранить') }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

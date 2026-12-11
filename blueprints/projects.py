@@ -433,6 +433,27 @@ def view_project(project_id):
     events = Event.query.filter_by(project_id=project.id, event_type='project')\
         .order_by(Event.start_time).all()
 
+    # ─── JSON-совместимые данные для Ганта ────────────────────────
+    def _m_dict(m):
+        return {
+            'id': m.id, 'name': m.name, 'description': m.description or '',
+            'due_date': m.due_date.strftime('%Y-%m-%d') if m.due_date else None,
+            'is_completed': m.is_completed, 'is_overdue': m.is_overdue,
+            'progress_percentage': m.progress_percentage, 'order_index': m.order_index,
+        }
+    def _t_dict(t):
+        return {
+            'id': t.id, 'title': t.title, 'status': t.status,
+            'start_date': t.start_date.strftime('%Y-%m-%dT%H:%M') if t.start_date else None,
+            'due_date': t.due_date.strftime('%Y-%m-%d') if t.due_date else None,
+            'assignee': {'id': t.assignee.id, 'first_name': t.assignee.first_name,
+                         'last_name': t.assignee.last_name or ''} if t.assignee else None,
+            'milestone': {'id': t.milestone.id, 'name': t.milestone.name} if t.milestone else None,
+        }
+
+    gantt_milestones = [_m_dict(m) for m in milestones]
+    gantt_tasks = [_t_dict(t) for t in tasks_all]
+
     # ─── Проектные заметки ──────────────────────────────────────
     project_notes = (
         Note.query
@@ -526,10 +547,17 @@ def view_project(project_id):
                            todo_filter_status=todo_filter_status,
                            todo_filter_due_from=todo_filter_due_from,
                            todo_filter_due_to=todo_filter_due_to,
-                           # ← Для шкалы вех
-                           project_start=project_start,
-                           project_end=project_end,
-                           total_project_days=total_project_days)
+                            # ← Для шкалы вех
+                            project_start=project_start,
+                            project_end=project_end,
+                            total_project_days=total_project_days,
+                            # ← Для Ганта
+                            gantt_milestones=gantt_milestones,
+                            gantt_tasks=gantt_tasks,
+                            gantt_users=[{'id': u.id, 'first_name': u.first_name,
+                                          'last_name': u.last_name or ''}
+                                         for u in User.query.filter(User.role != 'admin').all()],
+                            )
 
 
 # ============================================================
@@ -879,3 +907,45 @@ def delete_milestone(milestone_id):
 
     flash('Веха удалена.', 'info')
     return redirect(url_for('projects.view_project', project_id=pid))
+
+
+@bp.route('/milestone/<int:milestone_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_milestone(milestone_id):
+    m = Milestone.query.get_or_404(milestone_id)
+    pid = m.project_id
+
+    if not can_manage_project(pid):
+        flash('Нет прав.', 'danger')
+        return redirect(url_for('projects.view_project', project_id=pid))
+
+    if request.method == 'POST':
+        old_name = m.name
+        old_due = m.due_date
+
+        m.name = request.form['name']
+        m.description = request.form.get('description', '')
+
+        due = request.form.get('due_date')
+        m.due_date = datetime.strptime(due, '%Y-%m-%d') if due else None
+
+        db.session.commit()
+
+        details = None
+        changes = []
+        if old_name != m.name:
+            changes.append(f'«{old_name}» → «{m.name}»')
+        if old_due != m.due_date:
+            changes.append(f'дедлайн: {old_due.strftime("%d.%m.%Y") if old_due else "—"} → {m.due_date.strftime("%d.%m.%Y") if m.due_date else "—"}')
+        if changes:
+            details = '; '.join(changes)
+        _log('edit_milestone', m, target_type='milestone', details=details)
+
+        flash('Веха обновлена.', 'success')
+        return redirect(url_for('projects.view_project', project_id=pid))
+
+    return render_template('edit_milestone.html',
+                           milestone=m,
+                           project_id=pid,
+                           user=User.query.get(session['user_id']),
+                           projects=get_user_projects(User.query.get(session['user_id'])))

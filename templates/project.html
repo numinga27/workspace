@@ -400,6 +400,12 @@
                                             {% endif %}
                                         </button>
                                     </form>
+                                    <a href="{{ url_for('projects.edit_milestone', milestone_id=m.id) }}"
+                                       class="btn btn-sm btn-outline-secondary action-btn"
+                                       style="width: 28px; height: 28px; padding: 0;"
+                                       title="{{ _('Редактировать') }}">
+                                        <i class="bi bi-pencil-fill text-primary" style="font-size: 11px;"></i>
+                                    </a>
                                     <form method="POST"
                                           action="{{ url_for('projects.delete_milestone', milestone_id=m.id) }}">
                                         <button type="submit"
@@ -461,6 +467,11 @@
     <li class="nav-item">
         <a class="nav-link" id="todo-tab" data-bs-toggle="tab" href="#todo" role="tab">
             <i class="bi bi-check2-square"></i> {{ _('To-Do') }} <span class="badge bg-secondary">{{ todos|length }}</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" id="gantt-tab" data-bs-toggle="tab" href="#gantt" role="tab">
+            <i class="bi bi-bar-chart-line-fill"></i> {{ _('Диаграмма Ганта') }}
         </a>
     </li>
     <li class="nav-item">
@@ -1044,6 +1055,36 @@
                     {% endif %}
                 </div>
                 {% endif %}
+            </div>
+
+            <!-- ДИАГРАММА ГАНТА -->
+            <div class="tab-pane fade" id="gantt" role="tabpanel">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="bi bi-bar-chart-line-fill"></i> {{ _('Диаграмма Ганта') }}</h5>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-secondary" onclick="ganttZoomIn()">
+                                <i class="bi bi-zoom-in"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="ganttZoomOut()">
+                                <i class="bi bi-zoom-out"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-primary" onclick="exportGanttPDF()">
+                                <i class="bi bi-file-earmark-pdf"></i> {{ _('Экспорт PDF') }}
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="gantt-container" style="overflow-x: auto; overflow-y: hidden; height: 600px;">
+                            <div id="gantt-chart" style="min-height: 100%;">
+                                <div class="text-center py-5 text-muted">
+                                    <i class="bi bi-hourglass-split" style="font-size: 2rem;"></i>
+                                    <p class="mt-2">{{ _('Загрузка диаграммы...') }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- TO-DO -->
@@ -3639,5 +3680,188 @@ function deleteNoteFromProject() {
         })
         .catch(e => console.error('Error deleting note:', e));
 }
+
+// ─── Диаграмма Ганта ──────────────────────────────────────────
+var ganttDayWidth = 30;  // пикселей на день
+var ganttData = {
+    milestones: {{ gantt_milestones|tojson }},
+    tasks: {{ gantt_tasks|tojson }},
+    users: {{ gantt_users|tojson }},
+    projectStart: '{{ project_start.strftime("%Y-%m-%d") if project_start else "" }}',
+    projectEnd: '{{ project_end.strftime("%Y-%m-%d") if project_end else "" }}',
+    totalDays: {{ total_project_days }}
+};
+
+function initGantt() {
+    renderGantt();
+}
+
+function renderGantt() {
+    const container = document.getElementById('gantt-chart');
+    if (!container || !ganttData.tasks.length) {
+        container.innerHTML = `
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-info-circle" style="font-size: 2rem;"></i>
+                <p class="mt-2">Нет задач для отображения</p>
+            </div>`;
+        return;
+    }
+
+    // Рассчитываем диапазон дат
+    const startDate = new Date(ganttData.projectStart);
+    const endDate = new Date(ganttData.projectEnd);
+    const totalDays = Math.max((endDate - startDate) / (1000 * 60 * 60 * 24), 30);
+
+    // Собираем все элементы (задачи + вехи)
+    const elements = [];
+    
+    // Вехи
+    ganttData.milestones.forEach((m, i) => {
+        if (m.due_date) {
+            elements.push({
+                type: 'milestone',
+                name: m.name,
+                date: new Date(m.due_date),
+                isCompleted: m.is_completed,
+                isOverdue: m.is_overdue,
+                progress: m.progress_percentage,
+                order: i
+            });
+        }
+    });
+
+    // Задачи
+    ganttData.tasks.forEach((t, i) => {
+        if (t.due_date || t.start_date) {
+            const start = t.start_date ? new Date(t.start_date) : startDate;
+            const end = t.due_date ? new Date(t.due_date) : new Date();
+            elements.push({
+                type: 'task',
+                name: t.title,
+                start: start,
+                end: end,
+                status: t.status,
+                assigned: t.assignee ? (t.assignee.first_name + ' ' + (t.assignee.last_name || '')) : null,
+                milestone: t.milestone ? t.milestone.name : null,
+                progress: t.status === 'completed' ? 100 : (t.status === 'in_progress' ? 50 : 0),
+                order: 1000 + i
+            });
+        }
+    });
+
+    // Сортируем по порядку
+    elements.sort((a, b) => a.order - b.order);
+
+    // Генерируем HTML
+    let html = '<div style="position: relative; min-width: ' + (totalDays * ganttDayWidth) + 'px;">';
+    
+    // Заголовок с датами
+    html += '<div style="position: sticky; top: 0; z-index: 10; background: white; border-bottom: 2px solid #e5e7eb;">';
+    html += '<div style="display: flex; height: 40px; align-items: center;">';
+    html += '<div style="width: 300px; min-width: 300px; padding: 0 12px; font-weight: 600; font-size: 12px; color: #374151;">Название</div>';
+    html += '<div style="flex: 1; position: relative; height: 100%;">';
+    
+    // Месяцы и дни
+    let current = new Date(startDate);
+    let currentMonth = -1;
+    let monthStart = 0;
+    
+    for (let day = 0; day < totalDays; day++) {
+        const date = new Date(startDate);
+        date.setDate(date.getDate() + day);
+        
+        if (date.getMonth() !== currentMonth) {
+            // Закрываем предыдущий месяц
+            if (currentMonth !== -1) {
+                html += '<div style="position: absolute; left: ' + (monthStart * ganttDayWidth) + 'px; width: ' + ((day - monthStart) * ganttDayWidth) + 'px; text-align: center; font-weight: 600; font-size: 11px; color: #4b5563; border-right: 1px solid #d1d5db;">';
+                html += date.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).capitalize();
+                html += '</div>';
+            }
+            currentMonth = date.getMonth();
+            monthStart = day;
+        }
+        
+        // Вертикальная линия для каждого дня
+        const isToday = date.toDateString() === new Date().toDateString();
+        const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+        html += '<div style="position: absolute; left: ' + (day * ganttDayWidth) + 'px; width: ' + ganttDayWidth + 'px; text-align: center; font-size: 9px; color: #9ca3af; border-left: 1px solid ' + (isToday ? '#f59e0b' : '#f3f4f6') + '; ' + (isWeekend ? 'background: #f9fafb;' : '') + '">';
+        html += date.getDate() + '.' + (date.getMonth() + 1);
+        html += '</div>';
+    }
+    
+    // Последний месяц
+    if (monthStart < totalDays) {
+        html += '<div style="position: absolute; left: ' + (monthStart * ganttDayWidth) + 'px; width: ' + ((totalDays - monthStart) * ganttDayWidth) + 'px; text-align: center; font-weight: 600; font-size: 11px; color: #4b5563; border-right: 1px solid #d1d5db;">';
+        html += date.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).capitalize();
+        html += '</div>';
+    }
+    
+    html += '</div></div></div>';
+    
+    // Строки элементов
+    elements.forEach((el, idx) => {
+        const isMilestone = el.type === 'milestone';
+        const bgColor = idx % 2 === 0 ? '#ffffff' : '#f9fafb';
+        const statusColor = el.isOverdue ? '#dc2626' : (el.isCompleted ? '#16a34a' : (el.status === 'completed' ? '#16a34a' : (el.status === 'in_progress' ? '#f59e0b' : '#6b7280')));
+        
+        html += '<div style="display: flex; align-items: center; height: 44px; border-bottom: 1px solid #e5e7eb; background: ' + bgColor + ';">';
+        html += '<div style="width: 300px; min-width: 300px; padding: 0 12px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="' + el.name + '">';
+        html += (isMilestone ? '<i class="bi bi-flag-fill text-warning"></i> ' : '<i class="bi bi-list-task text-primary"></i> ');
+        html += '<strong>' + el.name + '</strong>';
+        if (el.assigned) html += '<br><small class="text-muted">' + el.assigned + '</small>';
+        html += '</div>';
+        
+        html += '<div style="flex: 1; position: relative; height: 100%; overflow: visible;">';
+        
+        if (isMilestone && el.date) {
+            // Веха — ромбик
+            const dayOffset = Math.floor((el.date - startDate) / (1000 * 60 * 60 * 24));
+            const left = dayOffset * ganttDayWidth + ganttDayWidth / 2;
+            html += '<div style="position: absolute; left: ' + left + 'px; top: 50%; transform: translate(-50%, -50%); width: 16px; height: 16px; background: ' + statusColor + '; clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); border: none;"></div>';
+        } else if (el.start && el.end) {
+            // Задача — горизонтальная полоса
+            const startDay = Math.max(0, Math.floor((el.start - startDate) / (1000 * 60 * 60 * 24)));
+            const endDay = Math.min(totalDays, Math.ceil((el.end - startDate) / (1000 * 60 * 60 * 24)));
+            const left = startDay * ganttDayWidth;
+            const width = Math.max(ganttDayWidth, (endDay - startDay) * ganttDayWidth);
+            
+            html += '<div style="position: absolute; left: ' + left + 'px; top: 50%; transform: translateY(-50%); width: ' + width + 'px; height: 24px; background: ' + statusColor + '; border-radius: 4px; opacity: 0.8;"></div>';
+            html += '<div style="position: absolute; left: ' + left + 'px; top: 50%; transform: translateY(-50%); width: ' + width + 'px; height: 24px; background: linear-gradient(90deg, ' + statusColor + ' ' + el.progress + '%, transparent ' + el.progress + '%); border-radius: 4px; opacity: 0.9;"></div>';
+        }
+        
+        html += '</div></div>';
+    });
+    
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+function ganttZoomIn() {
+    ganttDayWidth = Math.min(60, ganttDayWidth + 5);
+    renderGantt();
+}
+
+function ganttZoomOut() {
+    ganttDayWidth = Math.max(10, ganttDayWidth - 5);
+    renderGantt();
+}
+
+function exportGanttPDF() {
+    window.print();
+}
+
+String.prototype.capitalize = function() {
+    return this.charAt(0).toUpperCase() + this.slice(1);
+};
+
+// Инициализация при переключении на вкладку Ганта
+document.addEventListener('DOMContentLoaded', function() {
+    const ganttTab = document.getElementById('gantt-tab');
+    if (ganttTab) {
+        ganttTab.addEventListener('shown.bs.tab', function() {
+            initGantt();
+        });
+    }
+});
 </script>
 {% endblock %}
